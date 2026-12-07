@@ -112,6 +112,12 @@
     .beacon-link { color: #000080; text-decoration: underline; }
     .beacon-link:hover { color: #4040ff; }
     .win-table tr:hover .beacon-link { color: #80c0ff; }
+    .weight-cell { display: flex; align-items: center; gap: 6px; }
+    .weight-num { flex: 0 0 4ch; text-align: right; }
+    .weight-bar { flex: 1; height: 8px; background: #fff; border: 1px solid; border-color: #808080 #dfdfdf #dfdfdf #808080; }
+    .weight-bar-fill { display: block; height: 100%; min-width: 1px; background: #000080; }
+    .win-table tr:hover .weight-bar { background: #000080; border-color: #8080ff; }
+    .win-table tr:hover .weight-bar-fill { background: #fff; }
 
     /* Expanded validator detail - only under Performance column */
     .expanded-detail td { border-bottom: none !important; }
@@ -416,6 +422,7 @@
               <div class="summary-card-label">{{ card.label }}</div>
               <div class="summary-card-value" :class="card.tip ? 'tip steth-val' : ''" :data-tip="card.tip || ''">{{ card.value }}</div>
               <div v-if="card.sub" class="summary-card-sub">{{ card.sub }}</div>
+              <div v-if="card.weight" class="summary-card-sub">{{ card.weight }}</div>
               <div v-if="card.valChurn" class="summary-card-delta text-muted-sm"><span class="delta-pos">+{{ card.valChurn.newCount }} new</span> <span class="text-muted">/</span> <span class="delta-neg">-{{ card.valChurn.exitedCount }} exited</span></div>
               <div v-if="card.delta" :class="['summary-card-delta', card.delta.cssClass, card.deltaTip ? 'tip' : '']" :data-tip="card.deltaTip || ''">{{ card.delta.text }} vs prev</div>
               <div v-else-if="prevLoading && card.hasDelta" class="summary-card-delta delta-neu">loading...</div>
@@ -624,12 +631,13 @@
           <div class="table-container mb-2">
             <table class="win-table win-table-fixed">
               <colgroup>
-                <col style="width: 7%"><col style="width: 7%"><col style="width: 16%"><col style="width: 16%">
-                <col style="width: 24%"><col style="width: 15%"><col style="width: 10%">
+                <col style="width: 7%"><col style="width: 7%"><col style="width: 11%"><col style="width: 16%"><col style="width: 16%">
+                <col style="width: 18%"><col style="width: 15%"><col style="width: 10%">
               </colgroup>
               <thead><tr>
                 <th @click="sortOperators('id')">ID <span class="sort-arrow" :class="sortClass('operators', 'id')"></span></th>
                 <th @click="sortOperators('validatorCount')"># Val <span class="sort-arrow" :class="sortClass('operators', 'validatorCount')"></span></th>
+                <th @click="sortOperators('totalWeight')">Weight (ETH) <span class="sort-arrow" :class="sortClass('operators', 'totalWeight')"></span></th>
                 <th @click="sortOperators('distributed_rewards')">Distributed <span class="sort-arrow" :class="sortClass('operators', 'distributed_rewards')"></span></th>
                 <th @click="sortOperators('avgPerformance')">Avg Perf <span class="sort-arrow" :class="sortClass('operators', 'avgPerformance')"></span></th>
                 <th class="tip th-nosort" data-tip="Attestation / Block / Sync">Duties W (A/B/S)</th>
@@ -640,6 +648,7 @@
                 <tr v-for="op in paginatedOperators" :key="op.id" class="cursor-pointer" @click="selectOperator(op.id)">
                   <td class="font-bold">{{ op.id }}</td>
                   <td>{{ op.validatorCount }}</td>
+                  <td><span class="tip" data-tip="Sum of validators' effective balance, ETH">{{ op.totalWeight ? op.totalWeight.toLocaleString() : '-' }}</span></td>
                   <td><span class="tip steth-val" :data-tip="sharesTooltip(op.distributed_rewards)">{{ sharesToStEth(op.distributed_rewards, shareRateFloat) }}</span></td>
                   <td :class="op.avgPerformance >= 0.95 ? 'perf-good' : op.avgPerformance >= 0.9 ? 'perf-warn' : 'perf-bad'">{{ (op.avgPerformance * 100).toFixed(2) }}%<span v-if="prevOperatorsMap[op.id]" class="delta-inline" :class="formatDelta(op.avgPerformance, prevOperatorsMap[op.id].avgPerformance, {asPerf:true})?.cssClass">{{ formatDelta(op.avgPerformance, prevOperatorsMap[op.id].avgPerformance, {asPerf:true})?.text }}</span></td>
                   <td><span class="tip" :data-tip="'Att: ' + op.attestations_weight.toFixed(4) + '\nBlock: ' + op.blocks_weight.toFixed(4) + '\nSync: ' + op.sync_weight.toFixed(4)">{{ op.attestations_weight.toFixed(2) }} / {{ op.blocks_weight.toFixed(2) }} / {{ op.sync_weight.toFixed(2) }}</span></td>
@@ -696,13 +705,14 @@
           <div class="table-container mb-2">
             <table class="win-table win-table-fixed">
               <colgroup>
-                <col style="width: 5%"><col style="width: 9%"><col style="width: 10%">
-                <col style="width: 13%"><col style="width: 13%"><col style="width: 13%">
+                <col style="width: 5%"><col style="width: 9%"><col style="width: 13%"><col style="width: 10%">
+                <col style="width: 12%"><col style="width: 12%"><col style="width: 12%">
                 <col style="width: 14%"><col style="width: 8%"><col style="width: 6%">
               </colgroup>
               <thead><tr>
                 <th @click="sortValidators('operatorId')">Op <span class="sort-arrow" :class="sortClass('validators', 'operatorId')"></span></th>
                 <th @click="sortValidators('validatorIndex')">Val Idx <span class="sort-arrow" :class="sortClass('validators', 'validatorIndex')"></span></th>
+                <th @click="sortValidators('participation_share_multiplier')">Weight (ETH) <span class="sort-arrow" :class="sortClass('validators', 'participation_share_multiplier')"></span></th>
                 <th @click="sortValidators('performance')">Perf <span class="sort-arrow" :class="sortClass('validators', 'performance')"></span></th>
                 <th @click="sortValidators('attRatio')">Att <span class="sort-arrow" :class="sortClass('validators', 'attRatio')"></span></th>
                 <th @click="sortValidators('propRatio')">Prop <span class="sort-arrow" :class="sortClass('validators', 'propRatio')"></span></th>
@@ -716,6 +726,7 @@
                   <tr>
                     <td>{{ v.operatorId }}</td>
                     <td><a :href="'https://beaconcha.in/validator/' + v.validatorIndex" target="_blank" class="beacon-link">{{ v.validatorIndex }}</a></td>
+                    <td><span v-if="v.participation_share_multiplier != null" class="weight-cell tip" data-tip="Effective balance, ETH (min 32)"><span class="weight-num">{{ v.participation_share_multiplier }}</span><span class="weight-bar"><span class="weight-bar-fill" :style="{ width: v.weightRatio * 100 + '%' }"></span></span></span><template v-else>-</template></td>
                     <td :class="[v.performance >= v.threshold ? 'perf-good' : 'perf-bad', 'font-bold']"><span class="tip" :data-tip="'Threshold: ' + (v.threshold * 100).toFixed(2) + '%\nAtt weight: ' + getOpWeight(v.operatorId, 'attestations_weight') + '\nProp weight: ' + getOpWeight(v.operatorId, 'blocks_weight') + '\nSync weight: ' + getOpWeight(v.operatorId, 'sync_weight')">{{ (v.performance * 100).toFixed(2) }}%</span><span v-if="prevValidatorsMap[v.validatorIndex]" class="delta-inline" :class="formatDelta(v.performance, prevValidatorsMap[v.validatorIndex].performance, {asPerf:true})?.cssClass">{{ formatDelta(v.performance, prevValidatorsMap[v.validatorIndex].performance, {asPerf:true})?.text }}</span></td>
                     <td v-for="duty in [{d: v.attestation_duty, r: v.attRatio}, {d: v.proposal_duty, r: v.propRatio}, {d: v.sync_duty, r: v.syncRatio}]" :key="duty.d"
                         :class="!duty.d.assigned ? 'text-muted' : ''">
@@ -959,6 +970,7 @@ const FEE_DISTRIBUTOR_HISTORY_ABI = [
 
 const MAINNET_GENESIS_TIME = 1606824023;
 const SECONDS_PER_SLOT = 12;
+const MAX_EFFECTIVE_BALANCE_ETH = 2048;
 
 const FALLBACK_GATEWAYS = [
   'https://gateway.pinata.cloud/ipfs/',
@@ -988,6 +1000,15 @@ const MODULES = [
     oracleContractLabel: 'Curated FeeOracle',
     distributorContractLabel: 'Curated FeeDistributor',
     strikesContractLabel: 'Curated ValidatorStrikes',
+  },
+  {
+    id: 'csm-0x02',
+    label: 'Community Staking Module 0x02',
+    shortLabel: 'CSM 0x02',
+    oracleAddress: '0x0fB5EC09Cc975d8E1aF43063e51882798814f311',
+    oracleContractLabel: 'CSM 0x02 FeeOracle',
+    distributorContractLabel: 'CSM 0x02 FeeDistributor',
+    strikesContractLabel: 'CSM 0x02 ValidatorStrikes',
   },
 ];
 
@@ -1317,6 +1338,7 @@ createApp({
           id: parseInt(id),
           distributed_rewards: op.distributed_rewards || 0,
           validatorCount: vals.length,
+          totalWeight: vals.reduce((sum, v) => sum + (v.participation_share_multiplier || 0), 0),
           avgPerformance: perfs.length ? perfs.reduce((a, b) => a + b, 0) / perfs.length : 0,
           attestations_weight: op.performance_coefficients?.attestations_weight || 0,
           blocks_weight: op.performance_coefficients?.blocks_weight || 0,
@@ -1560,6 +1582,7 @@ createApp({
             attRatio: val.attestation_duty?.assigned ? val.attestation_duty.included / val.attestation_duty.assigned : 0,
             propRatio: val.proposal_duty?.assigned ? val.proposal_duty.included / val.proposal_duty.assigned : 0,
             syncRatio: val.sync_duty?.assigned ? val.sync_duty.included / val.sync_duty.assigned : 0,
+            weightRatio: (val.participation_share_multiplier || 0) / MAX_EFFECTIVE_BALANCE_ETH,
           });
         }
       }
@@ -2032,7 +2055,8 @@ createApp({
         });
         const cs = compareValidatorStats.value;
         let valSub = null;
-        cards.push({ label: 'Assessed Validators', value: valCount, sub: 'validator records in this report', valChurn: cs ? { newCount: cs.newCount, exitedCount: cs.exitedCount } : null, hasDelta: true });
+        const totalWeight = operatorsList.value.reduce((s, o) => s + o.totalWeight, 0);
+        cards.push({ label: 'Assessed Validators', value: valCount, sub: 'validator records in this report', weight: totalWeight ? totalWeight.toLocaleString() + ' ETH effective balance' : null, valChurn: cs ? { newCount: cs.newCount, exitedCount: cs.exitedCount } : null, hasDelta: true });
       }
       return cards;
     });
